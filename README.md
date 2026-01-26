@@ -1,1 +1,3 @@
 # OpenSource
+
+ALL SCRIPTS ARE OPEN SOURCED
