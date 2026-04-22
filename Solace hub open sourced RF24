@@ -1,0 +1,1398 @@
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local TweenService = game:GetService("TweenService")
+local Teams = game:GetService("Teams")
+local StarterGui = game:GetService("StarterGui")
+local VirtualUser = game:GetService("VirtualUser")
+local UserInputService = game:GetService("UserInputService")
+
+local mt = getrawmetatable(game)
+local oldNamecall = mt.__namecall
+setreadonly(mt, false)
+mt.__namecall = newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+    local args = {...}
+    if method == "Kick" or method == "kick" then
+        local msg = tostring(args[1] or ""):lower()
+        if msg:find("g") or msg:find("wh") or msg:find("30449") then return nil end
+    end
+    return oldNamecall(self, ...)
+end)
+setreadonly(mt, true)
+
+local lp = Players.LocalPlayer
+local character = lp.Character or lp.CharacterAdded:Wait()
+local hrp = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+local pg = lp:WaitForChild("PlayerGui")
+
+local cachedLimbs = {}
+local function rebuildLimbCache(char)
+    cachedLimbs = {}
+    for _, name in {"LeftFoot", "RightFoot", "Torso", "Head"} do
+        local limb = char:FindFirstChild(name)
+        if limb then cachedLimbs[#cachedLimbs + 1] = limb end
+    end
+end
+rebuildLimbCache(character)
+
+local cachedStaminaVal = nil
+local function rebuildStaminaCache()
+    cachedStaminaVal = nil
+    local mc = lp.PlayerScripts:FindFirstChild("movementController", true)
+    if mc then cachedStaminaVal = mc:FindFirstChild("stamina") end
+end
+rebuildStaminaCache()
+
+local function watchRagdollAttr(char)
+    if not char then return end
+    char:GetAttributeChangedSignal("clientRagdollBinder"):Connect(function()
+        if not getgenv().pullGKEnabled then return end
+        if char:GetAttribute("clientRagdollBinder") then
+            if getgenv().startPullGK then getgenv().startPullGK() end
+        else
+            if getgenv().stopPullGK then getgenv().stopPullGK() end
+        end
+    end)
+end
+
+lp.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    hrp = newChar:WaitForChild("HumanoidRootPart")
+    humanoid = newChar:WaitForChild("Humanoid")
+    rebuildLimbCache(newChar)
+    task.delay(2, rebuildStaminaCache)
+    watchRagdollAttr(newChar)
+end)
+
+-- ============================================================
+-- LOADING GUI
+-- ============================================================
+local loadGui = Instance.new("ScreenGui")
+loadGui.Name = "SolaceLoading"
+loadGui.ResetOnSpawn = false
+loadGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+loadGui.Parent = pg
+
+local loadCard = Instance.new("Frame", loadGui)
+loadCard.Size = UDim2.fromOffset(360, 200)
+loadCard.Position = UDim2.new(0.5, -180, 0.5, -100)
+loadCard.BackgroundColor3 = Color3.fromRGB(13, 13, 20)
+loadCard.BorderSizePixel = 0
+loadCard.ZIndex = 21
+Instance.new("UICorner", loadCard).CornerRadius = UDim.new(0, 14)
+
+local loadStroke = Instance.new("UIStroke", loadCard)
+loadStroke.Color = Color3.fromRGB(100, 50, 200)
+loadStroke.Thickness = 1.5
+loadStroke.Transparency = 0.3
+
+local loadTitle = Instance.new("TextLabel", loadCard)
+loadTitle.Size = UDim2.new(1, 0, 0, 40)
+loadTitle.Position = UDim2.fromOffset(0, 12)
+loadTitle.BackgroundTransparency = 1
+loadTitle.Text = "✦  SOLACE HUB"
+loadTitle.TextColor3 = Color3.fromRGB(200, 180, 255)
+loadTitle.TextSize = 20
+loadTitle.Font = Enum.Font.GothamBold
+loadTitle.ZIndex = 22
+
+local loadWelcome = Instance.new("TextLabel", loadCard)
+loadWelcome.Size = UDim2.new(1, 0, 0, 22)
+loadWelcome.Position = UDim2.fromOffset(0, 48)
+loadWelcome.BackgroundTransparency = 1
+loadWelcome.Text = "Welcome to Solace Hub, " .. lp.Name
+loadWelcome.TextColor3 = Color3.fromRGB(180, 160, 255)
+loadWelcome.TextSize = 13
+loadWelcome.Font = Enum.Font.GothamSemibold
+loadWelcome.ZIndex = 22
+
+local loadSub = Instance.new("TextLabel", loadCard)
+loadSub.Size = UDim2.new(1, 0, 0, 24)
+loadSub.Position = UDim2.fromOffset(0, 74)
+loadSub.BackgroundTransparency = 1
+loadSub.Text = "Loading..."
+loadSub.TextColor3 = Color3.fromRGB(140, 120, 200)
+loadSub.TextSize = 13
+loadSub.Font = Enum.Font.Gotham
+loadSub.ZIndex = 22
+
+local barBG = Instance.new("Frame", loadCard)
+barBG.Size = UDim2.new(1, -40, 0, 8)
+barBG.Position = UDim2.fromOffset(20, 128)
+barBG.BackgroundColor3 = Color3.fromRGB(30, 25, 50)
+barBG.BorderSizePixel = 0
+barBG.ZIndex = 22
+Instance.new("UICorner", barBG).CornerRadius = UDim.new(1, 0)
+
+local barFill = Instance.new("Frame", barBG)
+barFill.Size = UDim2.fromScale(0, 1)
+barFill.BackgroundColor3 = Color3.fromRGB(110, 50, 220)
+barFill.BorderSizePixel = 0
+barFill.ZIndex = 23
+Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+local loadStatus = Instance.new("TextLabel", loadCard)
+loadStatus.Size = UDim2.new(1, 0, 0, 20)
+loadStatus.Position = UDim2.fromOffset(0, 148)
+loadStatus.BackgroundTransparency = 1
+loadStatus.Text = "Initializing..."
+loadStatus.TextColor3 = Color3.fromRGB(100, 85, 140)
+loadStatus.TextSize = 11
+loadStatus.Font = Enum.Font.Gotham
+loadStatus.ZIndex = 22
+
+local function setProgress(pct, msg)
+    TweenService:Create(barFill, TweenInfo.new(0.3, Enum.EasingStyle.Quint), {Size = UDim2.fromScale(pct, 1)}):Play()
+    loadStatus.Text = msg
+end
+
+setProgress(0.1, "Loading services...")   task.wait(0.3)
+setProgress(0.3, "Setting up bypass...")  task.wait(0.3)
+setProgress(0.55, "Building UI...")       task.wait(0.3)
+setProgress(0.8, "Connecting remotes...") task.wait(0.3)
+setProgress(1.0, "Done!")                 task.wait(0.4)
+
+TweenService:Create(loadCard, TweenInfo.new(0.5, Enum.EasingStyle.Quint), {BackgroundTransparency = 1}):Play()
+for _, obj in ipairs(loadCard:GetDescendants()) do
+    if obj:IsA("TextLabel") then
+        TweenService:Create(obj, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
+    elseif obj:IsA("Frame") then
+        TweenService:Create(obj, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+    elseif obj:IsA("UIStroke") then
+        TweenService:Create(obj, TweenInfo.new(0.4), {Transparency = 1}):Play()
+    end
+end
+task.wait(0.55)
+loadGui:Destroy()
+
+-- ============================================================
+-- ANTI DETECTION
+-- ============================================================
+local function generateRandomName()
+    local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    local result = {}
+    for i = 1, 16 do
+        result[i] = string.sub(chars, math.random(1, #chars), math.random(1, #chars))
+    end
+    return table.concat(result)
+end
+for i = 1, 10 do
+    getgenv()["_G" .. generateRandomName()]     = {loaded = false, version = "1.0.0", authorized = true}
+    getgenv()["Script" .. generateRandomName()] = {enabled = false, type = "utility"}
+    getgenv()["Module" .. generateRandomName()] = {initialized = true}
+end
+
+if hookfunction then
+    pcall(function()
+        local originalNamecall
+        originalNamecall = hookfunction(debug.getmetatable(game).__namecall, function(self, ...)
+            local method = getnamecallmethod()
+            local args = {...}
+            if method == "FindFirstChild" or method == "FindFirstChildWhichIsA" then
+                if args[1] then
+                    local lower = string.lower(tostring(args[1]))
+                    if lower:find("script",1,true) or lower:find("cheat",1,true)
+                    or lower:find("hack",1,true) or lower:find("exploit",1,true) then
+                        return nil
+                    end
+                end
+            end
+            if method == "Kick" or method == "Crash" then return nil end
+            return originalNamecall(self, ...)
+        end)
+    end)
+end
+
+if pg then
+    local function blockKickGui(obj)
+        local lower = string.lower(obj.Name)
+        if lower == "kick" or lower:find("kick", 1, true) then
+            obj.Enabled = false
+            task.delay(0.08, function() pcall(function() obj:Destroy() end) end)
+        end
+    end
+    for _, child in pg:GetChildren() do blockKickGui(child) end
+    pg.ChildAdded:Connect(blockKickGui)
+end
+
+task.spawn(function()
+    local shared = ReplicatedStorage:WaitForChild("network", 10)
+    if not shared then return end
+    local sharedFolder = shared:WaitForChild("Shared", 10)
+    if not sharedFolder then return end
+    local function hookRemote(v)
+        if v:IsA("RemoteEvent") then
+            v.OnClientEvent:Connect(function(eventName)
+                if eventName == "kick" then return end
+            end)
+        end
+    end
+    for _, v in pairs(sharedFolder:GetChildren()) do hookRemote(v) end
+    sharedFolder.ChildAdded:Connect(hookRemote)
+end)
+
+task.spawn(function()
+    local ps = lp:WaitForChild("PlayerScripts")
+    local controllers = ps:WaitForChild("controllers")
+    controllers:WaitForChild("replicationController")
+    local netClient = nil
+    while not netClient do
+        task.wait(0.5)
+        for _, v in pairs(getgc(true)) do
+            if type(v) == "table" then
+                pcall(function()
+                    if type(rawget(v, "add")) == "function" and type(rawget(v, "fire")) == "function" then
+                        netClient = v
+                    end
+                end)
+                if netClient then break end
+            end
+        end
+    end
+    local originalAdd = rawget(netClient, "add")
+    rawset(netClient, "add", function(self, name, handler)
+        if name == "handshake" then
+            return originalAdd(self, name, function(serverKey)
+                local ok, result = pcall(handler, serverKey)
+                if ok and type(result) == "string" then
+                    local ok2, data = pcall(HttpService.JSONDecode, HttpService, result)
+                    if ok2 then
+                        data.WalkSpeed = data.WalkSpeed or 16
+                        data.stamina   = data.stamina   or 100
+                        return HttpService:JSONEncode(data)
+                    end
+                    return result
+                end
+                return HttpService:JSONEncode({key = serverKey, WalkSpeed = 16, stamina = 100})
+            end)
+        end
+        return originalAdd(self, name, handler)
+    end)
+end)
+
+local mt2 = getrawmetatable(game)
+local oldIndex = mt2.__index
+setreadonly(mt2, false)
+mt2.__index = newcclosure(function(t, k)
+    if not checkcaller() and t == hrp and (k == "Velocity" or k == "AssemblyLinearVelocity") then
+        return Vector3.zero
+    end
+    return oldIndex(t, k)
+end)
+setreadonly(mt2, true)
+
+for _, v in pairs(getgc(true)) do
+    if type(v) == "table" and rawget(v, "gkCheck") then
+        local constants = debug.getconstants(v.react)
+        for ci, cv in pairs(constants) do
+            if cv == "ignoreReactDecline" or cv == "specialTool" then
+                debug.setconstant(v.react, ci, "ball")
+            elseif cv == "overlapCheck" then
+                rawset(v, "check", function() return true end)
+                debug.setconstant(v.react, ci, "check")
+            end
+        end
+    end
+end
+
+-- ============================================================
+-- SETTINGS TABLE
+-- ============================================================
+local Settings = {
+    Reach = {
+        Enabled = false,
+        SizeX = 11, SizeY = 9, SizeZ = 11,
+        OffsetX = 0, OffsetY = 0, OffsetZ = 0,
+        Rainbow = false, ShowPart = true, ShowSelectionBox = true,
+        PartTransparency = 0.65, PartColor = Color3.fromRGB(140, 80, 220)
+    },
+    Player = {
+        SpeedEnabled = false, SpeedValue = 4, SpeedMode = "CFrame",
+        Stamina = false, AntiSlow = false, AntiAnkle = false
+    },
+    Ball = {
+        Predictor = false, Predictor3D = false,
+        Thickness = 0.4, Steps = 30, MaxDistance = 60
+    },
+    Auto   = {Penalty = false, FreeKick = false, TPBallGoal = false},
+    Server = {LoopBringBall = false},
+}
+
+local originalBallProps = {}
+local freezeBallEnabled  = false
+local antiIdleEnabled    = false
+
+-- ============================================================
+-- BALL COLLECTION
+-- ============================================================
+local cBalls = {}
+local function addBall(ball)
+    if not ball:IsA("BasePart") then return end
+    if not table.find(cBalls, ball) then table.insert(cBalls, ball) end
+end
+for _, ball in ipairs(CollectionService:GetTagged("Ball")) do addBall(ball) end
+CollectionService:GetInstanceAddedSignal("Ball"):Connect(addBall)
+CollectionService:GetInstanceRemovedSignal("Ball"):Connect(function(ball)
+    local index = table.find(cBalls, ball)
+    if index then table.remove(cBalls, index) end
+    originalBallProps[ball] = nil
+end)
+
+-- ============================================================
+-- REMOTES
+-- ============================================================
+local sharedRemotes = ReplicatedStorage:WaitForChild("network"):WaitForChild("Shared")
+local cachedRemotes = {}
+local function rebuildRemoteCache()
+    cachedRemotes = {}
+    for _, v in pairs(sharedRemotes:GetChildren()) do
+        if v:IsA("RemoteEvent") then cachedRemotes[#cachedRemotes + 1] = v end
+    end
+end
+rebuildRemoteCache()
+sharedRemotes.ChildAdded:Connect(function(v)
+    if v:IsA("RemoteEvent") then cachedRemotes[#cachedRemotes + 1] = v end
+end)
+sharedRemotes.ChildRemoved:Connect(rebuildRemoteCache)
+
+local function fireAll(...)
+    local args = {...}
+    for _, v in ipairs(cachedRemotes) do
+        pcall(v.FireServer, v, table.unpack(args))
+    end
+end
+local function send(...) fireAll(...) end
+
+local function ragdollPlayer(target)
+    if not (target and target.Character) then return end
+    local char = target.Character
+    fireAll(1000, "ragdoll",       char, true)
+    fireAll(1000, "setRagdoll",    char, true)
+    fireAll(1000, "ballAttribute", char, "serverRagdollBinder", true)
+    fireAll(1000, "ballAttribute", char, "clientRagdollBinder", true)
+end
+local function unragdollPlayer(target)
+    if not (target and target.Character) then return end
+    local char = target.Character
+    fireAll(1000, "ragdoll",       char, false)
+    fireAll(1000, "setRagdoll",    char, false)
+    fireAll(1000, "ballAttribute", char, "serverRagdollBinder", false)
+    fireAll(1000, "ballAttribute", char, "clientRagdollBinder", false)
+end
+
+local ragdollAura  = false
+local auraDistance = 15
+
+-- ============================================================
+-- REACH PART
+-- ============================================================
+local reachPart = Instance.new("Part")
+reachPart.Anchored = true reachPart.CanCollide = false reachPart.Transparency = 0.65
+reachPart.Material = Enum.Material.SmoothPlastic reachPart.Color = Color3.fromRGB(140, 80, 220)
+reachPart.CastShadow = false reachPart.Name = "SolaceReach"
+
+local outlinePart = Instance.new("Part")
+outlinePart.Anchored = true outlinePart.CanCollide = false outlinePart.Transparency = 1
+outlinePart.Material = Enum.Material.Neon outlinePart.Color = Color3.fromRGB(220, 120, 255)
+outlinePart.CastShadow = false outlinePart.Name = "SolaceReachOutline"
+
+-- ============================================================
+-- 3D PREDICTOR POOL
+-- ============================================================
+local predFolder = Instance.new("Folder", workspace)
+predFolder.Name = "SolacePredictor"
+
+local POOL_SIZE = 60
+local partPool  = {}
+for i = 1, POOL_SIZE do
+    local p = Instance.new("Part")
+    p.Anchored = true p.CanCollide = false p.CastShadow = false
+    p.Material = Enum.Material.Neon p.Parent = predFolder
+    p.Transparency = 1 p.Size = Vector3.one * 0.01
+    partPool[i] = p
+end
+local function getPoolPart(idx) return partPool[(idx % POOL_SIZE) + 1] end
+
+local landingFolder = Instance.new("Folder", workspace)
+landingFolder.Name = "SolaceLanding"
+
+local xPart1 = Instance.new("Part")
+xPart1.Anchored = true xPart1.CanCollide = false xPart1.CastShadow = false
+xPart1.Material = Enum.Material.Neon xPart1.Color = Color3.fromRGB(255, 50, 50)
+xPart1.Size = Vector3.new(2.2, 0.07, 0.2) xPart1.Transparency = 1 xPart1.Parent = landingFolder
+
+local xPart2 = Instance.new("Part")
+xPart2.Anchored = true xPart2.CanCollide = false xPart2.CastShadow = false
+xPart2.Material = Enum.Material.Neon xPart2.Color = Color3.fromRGB(255, 50, 50)
+xPart2.Size = Vector3.new(2.2, 0.07, 0.2) xPart2.Transparency = 1 xPart2.Parent = landingFolder
+
+local shadowCircle = Instance.new("Part")
+shadowCircle.Anchored = true shadowCircle.CanCollide = false shadowCircle.CastShadow = false
+shadowCircle.Material = Enum.Material.Neon shadowCircle.Color = Color3.fromRGB(255, 80, 80)
+shadowCircle.Size = Vector3.new(0.07, 2.8, 2.8) shadowCircle.Transparency = 1
+shadowCircle.Shape = Enum.PartType.Cylinder shadowCircle.Parent = landingFolder
+
+-- ============================================================
+-- GOAL FINDER
+-- ============================================================
+local function findGoalFolder()
+    local gf = nil
+    local attempts = {
+        function() return workspace.game.system.goal end,
+        function() return workspace.game:GetChildren()[9].goal end,
+        function()
+            for _, v in pairs(workspace:GetDescendants()) do
+                if v.Name == "goal" and v:FindFirstChild("Away") and v:FindFirstChild("Home") then
+                    return v
+                end
+            end
+        end,
+        function()
+            local g = workspace:FindFirstChild("game")
+            if not g then return nil end
+            for _, v in pairs(g:GetDescendants()) do
+                if v.Name == "goal" and v:FindFirstChild("Away") then return v end
+            end
+        end,
+    }
+    for _, fn in ipairs(attempts) do
+        local ok, res = pcall(fn)
+        if ok and res then gf = res break end
+    end
+    return gf
+end
+
+-- ============================================================
+-- GET OWNED BALLS
+-- ============================================================
+local function getOwnedBalls()
+    local owned = {}
+    for _, ball in ipairs(cBalls) do
+        if ball and ball.Parent then
+            local ok, owner = pcall(function() return ball:GetNetworkOwner() end)
+            if ok and owner == lp then owned[#owned + 1] = ball end
+        end
+    end
+    if #owned == 0 then
+        for _, ball in ipairs(cBalls) do
+            if ball and ball.Parent then
+                pcall(function() ball:SetNetworkOwner(lp) end)
+                owned[#owned + 1] = ball
+            end
+        end
+    end
+    if #owned == 0 then
+        for _, ball in ipairs(cBalls) do
+            if ball and ball.Parent then owned[#owned + 1] = ball end
+        end
+    end
+    return owned
+end
+
+-- ============================================================
+-- AUTO GOAL — floats/guides ball to enemy goal via velocity
+-- No teleporting. Ball glides smoothly toward goal every frame.
+-- ============================================================
+local AutoGoalSettings  = {Enabled = false, Power = 5, Target = "Away"}
+local autoGoalActive    = false  -- true while button is held / guiding
+local autoGoalConn      = nil
+-- heartbeat connection for guiding
+local function getEnemyGoal()
+    local gf = findGoalFolder() 
+    if not gf then return nil end
+    
+    local awayGoal = gf:FindFirstChild("Away")
+    local homeGoal = gf:FindFirstChild("Home")
+    
+    -- If we can't find both, just return whatever is there
+    if not awayGoal or not homeGoal then return awayGoal or homeGoal end
+
+    -- Logic: The "Enemy" goal is the one furthest from you
+    if hrp then
+        local distAway = (hrp.Position - awayGoal:GetPivot().Position).Magnitude
+        local distHome = (hrp.Position - homeGoal:GetPivot().Position).Magnitude
+        return distAway > distHome and awayGoal or homeGoal
+    end
+    return awayGoal
+end
+
+  
+    -- =========================
+    
+
+local function startAutoGoal()
+    -- Disconnect any existing guide loop
+    if autoGoalConn then autoGoalConn:Disconnect() autoGoalConn = nil end
+
+    local balls = getOwnedBalls()
+    if #balls == 0 then
+        StarterGui:SetCore("SendNotification", {Title="Auto Goal", Text="No ball found!", Duration=2})
+        return
+    end
+
+    local targetGoal = getEnemyGoal()
+    if not targetGoal then
+        StarterGui:SetCore("SendNotification", {Title="Auto Goal", Text="Goal not found!", Duration=2})
+        return
+    end
+
+    autoGoalActive = true
+    local speed = AutoGoalSettings.Power * 8  -- base speed in studs/s
+
+    -- Snap gravity off by giving a slight lift every frame so ball floats
+    -- while gliding — not a TP, purely velocity-driven
+    autoGoalConn = RunService.Heartbeat:Connect(function(dt)
+        if not autoGoalActive then
+            if autoGoalConn then autoGoalConn:Disconnect() autoGoalConn = nil end
+            return
+        end
+
+        -- Re-fetch goal every frame in case it moved
+        local goal = getEnemyGoal()
+        if not goal then return end
+        local goalPos = goal:GetPivot().Position
+
+        for _, ball in ipairs(balls) do
+            if not (ball and ball.Parent) then continue end
+
+            local ballPos = ball.Position
+            local toGoal  = goalPos - ballPos
+
+            -- If ball reached the goal (within 3 studs) — stop
+            if toGoal.Magnitude < 3 then
+                autoGoalActive = false
+                if autoGoalConn then autoGoalConn:Disconnect() autoGoalConn = nil end
+                -- Flash success
+                TweenService:Create(agButton, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(50, 255, 120)}):Play()
+                task.delay(0.3, function()
+                    TweenService:Create(agButton, TweenInfo.new(0.3), {BackgroundColor3 = Color3.fromRGB(20, 180, 80)}):Play()
+                end)
+                return
+            end
+
+            local dir = toGoal.Unit
+
+            -- Horizontal component: full speed toward goal
+            -- Vertical: cancel gravity and add slight float
+            -- This makes the ball glide smoothly in a straight floating line
+            local gravComp    = Vector3.new(0, workspace.Gravity * dt * 60, 0)  -- cancel gravity
+            local floatLift   = Vector3.new(0, 2, 0)                             -- gentle float
+            local targetVel   = dir * speed + floatLift + gravComp
+
+            ball.AssemblyLinearVelocity  = targetVel
+            ball.AssemblyAngularVelocity = Vector3.zero
+
+            -- Fire touch on limbs so game registers us as controlling it
+            for _, limb in ipairs(cachedLimbs) do
+                pcall(firetouchinterest, limb, ball, 0)
+                pcall(firetouchinterest, limb, ball, 1)
+            end
+        end
+    end)
+end
+
+local function stopAutoGoal()
+    autoGoalActive = false
+    if autoGoalConn then autoGoalConn:Disconnect() autoGoalConn = nil end
+end
+
+-- ============================================================
+-- AUTO GOAL MOBILE BUTTON
+-- ============================================================
+local autoGoalGui = Instance.new("ScreenGui")
+autoGoalGui.Name = "SolaceAutoGoal" autoGoalGui.ResetOnSpawn = false
+autoGoalGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+autoGoalGui.IgnoreGuiInset = true autoGoalGui.Parent = pg
+
+local agButton = Instance.new("TextButton", autoGoalGui)
+agButton.Size = UDim2.fromOffset(90, 90)
+agButton.Position = UDim2.new(0.85, 0, 0.72, 0)
+agButton.BackgroundColor3 = Color3.fromRGB(20, 180, 80)
+agButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+agButton.Text = "⚽\nGOAL"
+agButton.TextSize = 15 agButton.Font = Enum.Font.GothamBold
+agButton.ZIndex = 60 agButton.Visible = false
+agButton.Active = true agButton.BorderSizePixel = 0
+Instance.new("UICorner", agButton).CornerRadius = UDim.new(1, 0)
+local agStroke = Instance.new("UIStroke", agButton)
+agStroke.Color = Color3.fromRGB(100, 255, 150) agStroke.Thickness = 2.5
+
+local agPowerLabel = Instance.new("TextLabel", autoGoalGui)
+agPowerLabel.Size = UDim2.fromOffset(130, 26)
+agPowerLabel.Position = UDim2.new(0.85, -20, 0.72, -30)
+agPowerLabel.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+agPowerLabel.BackgroundTransparency = 0.3
+agPowerLabel.TextColor3 = Color3.fromRGB(100, 255, 150)
+agPowerLabel.Text = "PWR: 5 | AWAY"
+agPowerLabel.TextSize = 11 agPowerLabel.Font = Enum.Font.GothamSemibold
+agPowerLabel.ZIndex = 61 agPowerLabel.Visible = false agPowerLabel.BorderSizePixel = 0
+Instance.new("UICorner", agPowerLabel).CornerRadius = UDim.new(0, 6)
+
+-- Status indicator that shows while ball is guiding
+local agStatusLabel = Instance.new("TextLabel", autoGoalGui)
+agStatusLabel.Size = UDim2.fromOffset(130, 22)
+agStatusLabel.Position = UDim2.new(0.85, -20, 0.72, 96)
+agStatusLabel.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+agStatusLabel.BackgroundTransparency = 0.3
+agStatusLabel.TextColor3 = Color3.fromRGB(255, 220, 50)
+agStatusLabel.Text = "⚡ Guiding..."
+agStatusLabel.TextSize = 10 agStatusLabel.Font = Enum.Font.GothamSemibold
+agStatusLabel.ZIndex = 61 agStatusLabel.Visible = false agStatusLabel.BorderSizePixel = 0
+Instance.new("UICorner", agStatusLabel).CornerRadius = UDim.new(0, 6)
+
+-- Drag logic
+local agDragging, agDragStart, agStartPos = false, nil, nil
+agButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        agDragging = true agDragStart = input.Position agStartPos = agButton.Position
+    end
+end)
+agButton.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then agDragging = false end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if not agDragging then return end
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - agDragStart
+        agButton.Position    = UDim2.new(agStartPos.X.Scale, agStartPos.X.Offset + delta.X, agStartPos.Y.Scale, agStartPos.Y.Offset + delta.Y)
+        agPowerLabel.Position = UDim2.new(agStartPos.X.Scale, agStartPos.X.Offset + delta.X - 20, agStartPos.Y.Scale, agStartPos.Y.Offset + delta.Y - 30)
+        agStatusLabel.Position = UDim2.new(agStartPos.X.Scale, agStartPos.X.Offset + delta.X - 20, agStartPos.Y.Scale, agStartPos.Y.Offset + delta.Y + 96)
+    end
+end)
+
+-- Tap = launch ball toward goal, tap again = stop
+agButton.MouseButton1Click:Connect(function()
+    if not AutoGoalSettings.Enabled then return end
+    if autoGoalActive then
+        -- Second tap cancels
+        stopAutoGoal()
+        agButton.Text = "⚽\nGOAL"
+        agStatusLabel.Visible = false
+        TweenService:Create(agButton, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(20, 180, 80)}):Play()
+    else
+        -- First tap starts guiding
+        task.spawn(startAutoGoal)
+        agButton.Text = "✕\nSTOP"
+        agStatusLabel.Visible = true
+        TweenService:Create(agButton, TweenInfo.new(0.15), {BackgroundColor3 = Color3.fromRGB(220, 80, 20)}):Play()
+    end
+end)
+
+-- Reset button appearance when guide finishes naturally
+RunService.Heartbeat:Connect(function()
+    if AutoGoalSettings.Enabled and not autoGoalActive and agButton.Text == "✕\nSTOP" then
+        agButton.Text = "⚽\nGOAL"
+        agStatusLabel.Visible = false
+        TweenService:Create(agButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(20, 180, 80)}):Play()
+    end
+end)
+
+-- ============================================================
+-- UI LIBRARY
+-- ============================================================
+local Library = loadstring(
+    game:HttpGet("https://github.com/ActualMasterOogway/Fluent-Renewed/releases/latest/download/Fluent.luau")
+)()
+
+local Window = Library:CreateWindow {
+    Title = "Solace Hub 2026", SubTitle = "Demo",
+    TabWidth = 160, Size = UDim2.fromOffset(550, 600), Theme = "Amethyst"
+}
+
+local Tabs = {
+    Main     = Window:CreateTab {Title = "Main",       Icon = "home"},
+    Player   = Window:CreateTab {Title = "Player",     Icon = "user"},
+    Ball     = Window:CreateTab {Title = "Ball",       Icon = "circle"},
+    OP       = Window:CreateTab {Title = "OP",         Icon = "zap"},
+    Auto     = Window:CreateTab {Title = "Automation", Icon = "wand-2"},
+    Team     = Window:CreateTab {Title = "Teams",      Icon = "users"},
+    Server   = Window:CreateTab {Title = "Server",     Icon = "server"},
+    Extras   = Window:CreateTab {Title = "Extras",     Icon = "star"},
+    Settings = Window:CreateTab {Title = "Settings",   Icon = "settings"},
+}
+
+-- ============================================================
+-- MAIN TAB
+-- ============================================================
+Tabs.Main:CreateToggle("RE",     {Title="Enable Reach",                 Default=false, Callback=function(v) Settings.Reach.Enabled=v end})
+Tabs.Main:CreateToggle("VIS",    {Title="Show Reach Visualizer (Part)", Default=true,  Callback=function(v) Settings.Reach.ShowPart=v end})
+Tabs.Main:CreateToggle("SHOWSB", {Title="Show Selection Box (Outline)", Default=true,  Callback=function(v) Settings.Reach.ShowSelectionBox=v end})
+Tabs.Main:CreateToggle("RRB",    {Title="Rainbow Reach",                Default=false, Callback=function(v) Settings.Reach.Rainbow=v end})
+Tabs.Main:CreateSlider("RTRANS", {
+    Title="Part Transparency", Default=65, Min=0, Max=100, Rounding=1,
+    Callback=function(v) Settings.Reach.PartTransparency=v/100 reachPart.Transparency=v/100 end
+})
+Tabs.Main:CreateColorpicker("RCOLOR", {
+    Title="Part Color", Default=Color3.fromRGB(140,80,220),
+    Callback=function(v)
+        Settings.Reach.PartColor=v
+        if not Settings.Reach.Rainbow then reachPart.Color=v outlinePart.Color=v end
+    end
+})
+Tabs.Main:CreateInput("SX", {Title="Size X",   Default="11", Callback=function(v) Settings.Reach.SizeX=tonumber(v) or 11 end})
+Tabs.Main:CreateInput("SY", {Title="Size Y",   Default="9",  Callback=function(v) Settings.Reach.SizeY=tonumber(v) or 9  end})
+Tabs.Main:CreateInput("SZ", {Title="Size Z",   Default="11", Callback=function(v) Settings.Reach.SizeZ=tonumber(v) or 11 end})
+Tabs.Main:CreateInput("OX", {Title="Offset X", Default="0",  Callback=function(v) Settings.Reach.OffsetX=tonumber(v) or 0 end})
+Tabs.Main:CreateInput("OY", {Title="Offset Y", Default="0",  Callback=function(v) Settings.Reach.OffsetY=tonumber(v) or 0 end})
+Tabs.Main:CreateInput("OZ", {Title="Offset Z", Default="0",  Callback=function(v) Settings.Reach.OffsetZ=tonumber(v) or 0 end})
+
+-- ============================================================
+-- PLAYER TAB
+-- ============================================================
+Tabs.Player:CreateToggle("SPB",      {Title="Speed Boost",         Default=false, Callback=function(v) Settings.Player.SpeedEnabled=v end})
+Tabs.Player:CreateInput("SPV",       {Title="Speed Power",          Default="4",   Callback=function(v) Settings.Player.SpeedValue=tonumber(v) or 4 end})
+Tabs.Player:CreateDropdown("SPM",    {Title="Speed Mode", Values={"CFrame","Velocity"}, Default=1, Multi=false, Callback=function(v) Settings.Player.SpeedMode=v end})
+Tabs.Player:CreateToggle("IST",      {Title="Unlimited Stamina",    Default=false, Callback=function(v) Settings.Player.Stamina=v end})
+Tabs.Player:CreateToggle("ASL",      {Title="Anti Slowdown",        Default=false, Callback=function(v) Settings.Player.AntiSlow=v end})
+Tabs.Player:CreateToggle("AAK",      {Title="Anti Ankle",           Default=false, Callback=function(v) Settings.Player.AntiAnkle=v end})
+Tabs.Player:CreateToggle("ANTIIDLE", {Title="Anti Idle / AFK Kick", Default=false, Callback=function(v) antiIdleEnabled=v end})
+Tabs.Player:CreateButton {Title="Get Captain", Callback=function() send(1000,"captain") end}
+Tabs.Player:CreateButton {Title="Pitch TP",    Callback=function() send(1000,"pitchTeleporter") end}
+
+-- ============================================================
+-- BALL TAB
+-- ============================================================
+Tabs.Ball:CreateButton {
+    Title="Bring Ball",
+    Callback=function()
+        local ball=cBalls[1]
+        if ball and hrp then
+            ball.CFrame=CFrame.new(hrp.Position+hrp.CFrame.LookVector*3)
+            ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+        end
+    end
+}
+Tabs.Ball:CreateButton {
+    Title="TP to Ball",
+    Callback=function()
+        local ball=cBalls[1]
+        if ball and hrp then hrp.CFrame=CFrame.new(ball.Position+Vector3.new(0,3,0)) end
+    end
+}
+Tabs.Ball:CreateToggle("BPR",        {Title="Smooth Predictor (3D)",   Default=false, Callback=function(v) Settings.Ball.Predictor=v end})
+Tabs.Ball:CreateToggle("BALLPRED3D", {
+    Title="Ball Pred WIP (3D FIFA)", Default=false,
+    Callback=function(v)
+        Settings.Ball.Predictor3D=v
+        if not v then
+            for i=1,POOL_SIZE do partPool[i].Transparency=1 partPool[i].Size=Vector3.one*0.01 end
+            xPart1.Transparency=1 xPart2.Transparency=1 shadowCircle.Transparency=1
+        end
+    end
+})
+Tabs.Ball:CreateInput("BPT", {Title="Line Thickness",   Default="0.4", Callback=function(v) Settings.Ball.Thickness=tonumber(v) or 0.4 end})
+Tabs.Ball:CreateInput("BPS", {Title="Prediction Steps", Default="30",  Callback=function(v) Settings.Ball.Steps=math.min(tonumber(v) or 30,60) end})
+
+-- ============================================================
+-- OP TAB
+-- ============================================================
+local Celebrations = {
+    ["None"]="",["Fist Pump"]="rbxassetid://18545628047",["Right Here Right Now"]="rbxassetid://18548417924",
+    ["Tshabalala"]="rbxassetid://18673725349",["Archer Slide"]="rbxassetid://18560742891",
+    ["Point Up"]="rbxassetid://18563918200",["The Griddy"]="rbxassetid://18774591442",
+    ["Boxing"]="rbxassetid://18584841032",["Glorious"]="rbxassetid://18584847345",
+    ["Yoga"]="rbxassetid://18673721840",["Calma"]="rbxassetid://18673636723",
+    ["Shivering"]="rbxassetid://18673647071",["Folded Arms Knee Slide"]="rbxassetid://18673668417",
+    ["Gunleann"]="rbxassetid://18673677815",["Knockout"]="rbxassetid://18673687513",
+    ["Salute Knee Slide"]="rbxassetid://18673699107",["Meditation"]="rbxassetid://18673705797",
+    ["Ice Cold"]="rbxassetid://18745497583",["Catwalk"]="rbxassetid://18775156520",
+    ["Backflip"]="rbxassetid://18926012773",["Double Siuuu"]="rbxassetid://18926038745",
+    ["Prayerr"]="rbxassetid://18926177589",["Folded Arms"]="rbxassetid://18926195587",
+    ["Spanish Dance"]="rbxassetid://18926223307",["Pigeon"]="rbxassetid://109637224628241"
+}
+local function playAnim(animId)
+    if not animId or animId=="" then return end
+    local char=lp.Character or lp.CharacterAdded:Wait()
+    local hum=char:FindFirstChildOfClass("Humanoid") if not hum then return end
+    local animator=hum:FindFirstChild("Animator") or Instance.new("Animator",hum)
+    local anim=Instance.new("Animation") anim.AnimationId=animId
+    local ok,track=pcall(animator.LoadAnimation,animator,anim)
+    if ok and track then track:Play() end
+end
+local celebNames={"None"}
+for k in pairs(Celebrations) do if k~="None" then celebNames[#celebNames+1]=k end end
+table.sort(celebNames)
+
+Tabs.OP:CreateDropdown("CELEBDD", {
+    Title="Play Celebration", Values=celebNames, Multi=false, Default=1,
+    Callback=function(v) playAnim(Celebrations[v]) end
+})
+
+getgenv().pullGKEnabled=false
+local pullGKStrength=28 local pullGKConn=nil
+
+getgenv().stopPullGK=function()
+    if pullGKConn then pullGKConn:Disconnect() pullGKConn=nil end
+    if hrp then local bv=hrp:FindFirstChild("PullGKVelocity") if bv then bv:Destroy() end end
+end
+getgenv().startPullGK=function()
+    if pullGKConn then pullGKConn:Disconnect() end
+    pullGKConn=RunService.Heartbeat:Connect(function()
+        if not hrp then return end
+        local ball,nearestDist=nil,math.huge
+        for _,b in ipairs(cBalls) do
+            if b and b.Parent then
+                local dist=(b.Position-hrp.Position).Magnitude
+                if dist<nearestDist then nearestDist=dist ball=b end
+            end
+        end
+        if not ball then return end
+        local dir=(ball.Position-hrp.Position).Unit
+        local bv=hrp:FindFirstChild("PullGKVelocity")
+        if not bv then
+            bv=Instance.new("BodyVelocity",hrp)
+            bv.Name="PullGKVelocity" bv.MaxForce=Vector3.new(1e5,1e4,1e5) bv.P=5000
+        end
+        bv.Velocity=dir*pullGKStrength
+    end)
+end
+
+watchRagdollAttr(character)
+
+Tabs.OP:CreateToggle("PULLGK", {
+    Title="Pull GK Vector", Default=false,
+    Callback=function(v)
+        getgenv().pullGKEnabled=v
+        if not v then getgenv().stopPullGK()
+        elseif character and character:GetAttribute("clientRagdollBinder") then getgenv().startPullGK() end
+    end
+})
+Tabs.OP:CreateSlider("PULLGKSTR", {
+    Title="Pull GK Strength", Default=28, Min=5, Max=150, Rounding=1,
+    Callback=function(v) pullGKStrength=v end
+})
+Tabs.OP:CreateToggle("FREEZEBALL", {
+    Title="Freeze Ball (when owner)", Default=false,
+    Callback=function(v)
+        freezeBallEnabled=v
+        if not v then
+            for ball,props in pairs(originalBallProps) do
+                if ball and ball.Parent then
+                    pcall(function()
+                        ball.Anchored=props.Anchored or false
+                        ball.CanCollide=props.CanCollide~=false
+                        ball.Velocity=props.Velocity or Vector3.zero
+                        ball.AssemblyLinearVelocity=props.AssemblyLinearVelocity or Vector3.zero
+                        ball.AssemblyAngularVelocity=props.AssemblyAngularVelocity or Vector3.zero
+                        ball.CustomPhysicalProperties=props.CustomPhysicalProperties
+                    end)
+                end
+            end
+            originalBallProps={}
+        end
+    end
+})
+Tabs.OP:CreateButton({
+    Title="Fling Ball",
+    Callback=function()
+        local ball=cBalls[1] if not ball then return end
+        ball.AssemblyLinearVelocity=Vector3.new(math.random(-100,100),math.random(30,100),math.random(-100,100)).Unit*200
+        ball.AssemblyAngularVelocity=Vector3.new(math.random(-150,150),math.random(-150,150),math.random(-150,150))
+    end
+})
+
+-- ============================================================
+-- AUTOMATION TAB
+-- ============================================================
+Tabs.Auto:CreateToggle("AFK", {Title="Auto Free Kick", Default=false, Callback=function(v) Settings.Auto.FreeKick=v end})
+Tabs.Auto:CreateToggle("APN", {Title="Auto Penalty",   Default=false, Callback=function(v) Settings.Auto.Penalty=v end})
+Tabs.Auto:CreateButton {
+    Title="TP Ball to Away Goal",
+    Callback=function()
+        local ball=cBalls[1] if not ball then return end
+        local gf=findGoalFolder() if not gf then return end
+        local goal=gf:FindFirstChild("Away") if not goal then return end
+        ball.CFrame=goal:GetPivot()
+        ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+    end
+}
+Tabs.Auto:CreateButton {
+    Title="TP Ball to Home Goal",
+    Callback=function()
+        local ball=cBalls[1] if not ball then return end
+        local gf=findGoalFolder() if not gf then return end
+        local goal=gf:FindFirstChild("Home") if not goal then return end
+        ball.CFrame=goal:GetPivot()
+        ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+    end
+}
+
+local AutoSection=Tabs.Auto:CreateSection("Auto Goal")
+AutoSection:CreateToggle("AutoGoalToggle", {
+    Title="Auto Goal (Mobile Button)", Default=false,
+    Callback=function(v)
+        AutoGoalSettings.Enabled=v
+        agButton.Visible=v agPowerLabel.Visible=v
+        if not v then
+            stopAutoGoal()
+            agButton.Text="⚽\nGOAL"
+            agStatusLabel.Visible=false
+        end
+    end
+})
+AutoSection:CreateSlider("AutoGoalPower", {
+    Title="Speed", Default=5, Min=1, Max=50, Rounding=1,
+    Callback=function(v)
+        AutoGoalSettings.Power=v
+        agPowerLabel.Text="SPD: "..v.." | "..AutoGoalSettings.Target:upper():sub(1,4)
+    end
+})
+AutoSection:CreateDropdown("AutoGoalTarget", {
+    Title="Target Goal", Values={"Home","Away"}, Default=2,
+    Callback=function(v)
+        AutoGoalSettings.Target=v
+        agPowerLabel.Text="SPD: "..AutoGoalSettings.Power.." | "..v:upper():sub(1,4)
+    end
+})
+
+-- ============================================================
+-- TEAMS TAB
+-- ============================================================
+for _,team in ipairs(Teams:GetChildren()) do
+    if team:IsA("Team") and team.Name~="Selecting" then
+        Tabs.Team:CreateButton {Title="Join "..team.Name, Callback=function() send(1000,"team",team) end}
+    end
+end
+
+-- ============================================================
+-- SERVER TAB
+-- ============================================================
+Tabs.Server:CreateButton {Title="Ragdoll All",   Callback=function() for _,p in pairs(Players:GetPlayers()) do if p~=lp then ragdollPlayer(p)   end end end}
+Tabs.Server:CreateButton {Title="Unragdoll All", Callback=function() for _,p in pairs(Players:GetPlayers()) do if p~=lp then unragdollPlayer(p) end end end}
+
+local function buildPlayerList()
+    local n={}
+    for _,p in pairs(Players:GetPlayers()) do if p~=lp then n[#n+1]=p.Name end end
+    return n
+end
+
+local PlayerDropdown=Tabs.Server:CreateDropdown("ServerTarget",{Title="Select Player",Values=buildPlayerList(),Multi=false,Default=1})
+Players.PlayerAdded:Connect(function()    PlayerDropdown:SetValues(buildPlayerList()) end)
+Players.PlayerRemoving:Connect(function() PlayerDropdown:SetValues(buildPlayerList()) end)
+
+Tabs.Server:CreateButton {Title="Ragdoll Selected",   Callback=function() local t=Players:FindFirstChild(PlayerDropdown.Value) if t then ragdollPlayer(t)   end end}
+Tabs.Server:CreateButton {Title="Unragdoll Selected", Callback=function() local t=Players:FindFirstChild(PlayerDropdown.Value) if t then unragdollPlayer(t) end end}
+Tabs.Server:CreateToggle("RagdollAura",  {Title="Ragdoll Aura",  Default=false, Callback=function(v) ragdollAura=v end})
+Tabs.Server:CreateSlider("AuraDistance", {Title="Aura Distance", Default=15, Min=5, Max=100, Rounding=1, Callback=function(v) auraDistance=v end})
+
+-- ============================================================
+-- EXTRAS TAB
+-- ============================================================
+local ExtrasPlayerDropdown=Tabs.Extras:CreateDropdown("ExtrasTarget",{Title="Select Player",Values=buildPlayerList(),Multi=false,Default=1})
+Players.PlayerAdded:Connect(function()    ExtrasPlayerDropdown:SetValues(buildPlayerList()) end)
+Players.PlayerRemoving:Connect(function() ExtrasPlayerDropdown:SetValues(buildPlayerList()) end)
+
+Tabs.Extras:CreateToggle("EXTLBB",{Title="Loop Bring Ball to Player",Default=false,Callback=function(v) Settings.Server.LoopBringBall=v end})
+Tabs.Extras:CreateButton {
+    Title="Bring Ball to Player",
+    Callback=function()
+        local ball=cBalls[1]
+        local t=Players:FindFirstChild(ExtrasPlayerDropdown.Value)
+        if ball and t and t.Character then
+            local root=t.Character:FindFirstChild("HumanoidRootPart")
+            if root then
+                ball.CFrame=CFrame.new(root.Position+Vector3.new(0,2,0))
+                ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+            end
+        end
+    end
+}
+
+-- ============================================================
+-- SETTINGS TAB
+-- ============================================================
+local minimizeKeybind="RightControl" local isMinimized=false local listeningForKey=false
+
+local keybindDisplayLabel=Tabs.Settings:CreateInput("KBDISPLAY",{
+    Title="Current Keybind", Default="RightControl", Placeholder="Shows active keybind",
+    Callback=function() end
+})
+Tabs.Settings:CreateButton {
+    Title="▶ Tap Here Then Press a Key to Set Keybind",
+    Callback=function()
+        listeningForKey=true
+        StarterGui:SetCore("SendNotification",{Title="Keybind",Text="Press any key now...",Duration=3})
+    end
+}
+
+UserInputService.InputBegan:Connect(function(input,gameProcessed)
+    if listeningForKey and input.UserInputType==Enum.UserInputType.Keyboard then
+        listeningForKey=false minimizeKeybind=input.KeyCode.Name
+        pcall(function() keybindDisplayLabel:SetValue(minimizeKeybind) end)
+        StarterGui:SetCore("SendNotification",{Title="Keybind Set",Text="Minimize: "..minimizeKeybind,Duration=3})
+        return
+    end
+    if not listeningForKey and input.UserInputType==Enum.UserInputType.Keyboard then
+        if input.KeyCode.Name==minimizeKeybind then
+            isMinimized=not isMinimized
+            pcall(function() if isMinimized then Window:Hide() else Window:Show() end end)
+        end
+    end
+end)
+
+local SoonSection=Tabs.Settings:CreateSection("Soon!")
+SoonSection:CreateDropdown("ReactDD",{
+    Title="React", Values={"Break React","Fix React"}, Default=1, Multi=false,
+    Callback=function(v)
+        StarterGui:SetCore("SendNotification",{Title="Soon!",Text=v.." coming soon.",Duration=2})
+    end
+})
+
+local telekinesisEnabled=false local telekinesisDragging=false
+local tekInputConn,tekMoveConn,tekEndConn=nil,nil,nil
+
+local function startTelekinesis()
+    tekInputConn=UserInputService.InputBegan:Connect(function(input)
+        if not telekinesisEnabled then return end
+        if input.UserInputType==Enum.UserInputType.Touch
+        or input.UserInputType==Enum.UserInputType.MouseButton1 then
+            local ball=cBalls[1] if not ball then return end
+            local ok,owner=pcall(function() return ball:GetNetworkOwner() end)
+            if ok and owner==lp then telekinesisDragging=true end
+        end
+    end)
+    tekEndConn=UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType==Enum.UserInputType.Touch
+        or input.UserInputType==Enum.UserInputType.MouseButton1 then telekinesisDragging=false end
+    end)
+    tekMoveConn=UserInputService.InputChanged:Connect(function(input)
+        if not telekinesisEnabled or not telekinesisDragging then return end
+        local ball=cBalls[1] if not ball then return end
+        local pos2D
+        if input.UserInputType==Enum.UserInputType.Touch then pos2D=input.Position
+        elseif input.UserInputType==Enum.UserInputType.MouseMovement then pos2D=UserInputService:GetMouseLocation()
+        else return end
+        local cam=workspace.CurrentCamera
+        local unitRay=cam:ScreenPointToRay(pos2D.X,pos2D.Y)
+        local dist=math.clamp((ball.Position-cam.CFrame.Position).Magnitude,5,60)
+        ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+        ball.CFrame=CFrame.new(unitRay.Origin+unitRay.Direction*dist)
+    end)
+end
+local function stopTelekinesis()
+    if tekInputConn then tekInputConn:Disconnect() tekInputConn=nil end
+    if tekMoveConn  then tekMoveConn:Disconnect()  tekMoveConn=nil  end
+    if tekEndConn   then tekEndConn:Disconnect()   tekEndConn=nil   end
+    telekinesisDragging=false
+end
+
+SoonSection:CreateToggle("BALLTEK",{
+    Title="Ball Telekinesis (Owner)", Default=false,
+    Callback=function(v) telekinesisEnabled=v if v then startTelekinesis() else stopTelekinesis() end end
+})
+
+local magnetBallEnabled=false local MAGNET_DISTANCE=3.2
+SoonSection:CreateToggle("MAGNETBALL",{
+    Title="Magnet Ball (Owner)", Default=false,
+    Callback=function(v) magnetBallEnabled=v end
+})
+
+-- ============================================================
+-- OVERLAP / RAYCAST PARAMS
+-- ============================================================
+local reachOp=OverlapParams.new()
+reachOp.FilterType=Enum.RaycastFilterType.Include
+
+local rayParams=RaycastParams.new()
+rayParams.FilterType=Enum.RaycastFilterType.Exclude
+
+-- ============================================================
+-- MAIN HEARTBEAT
+-- ============================================================
+local heartbeatAcc=0 local HEARTBEAT_RATE=0.05
+local magnetAcc=0    local MAGNET_RATE=0.016
+
+RunService.Heartbeat:Connect(function(dt)
+
+    -- Reach
+    if Settings.Reach.Enabled and hrp then
+        local reachCF=hrp.CFrame*CFrame.new(Settings.Reach.OffsetX,Settings.Reach.OffsetY,Settings.Reach.OffsetZ)
+        local reachSz=Vector3.new(Settings.Reach.SizeX,Settings.Reach.SizeY,Settings.Reach.SizeZ)
+        reachPart.Size=reachSz reachPart.CFrame=reachCF
+        outlinePart.Size=reachSz+Vector3.new(0.18,0.18,0.18) outlinePart.CFrame=reachCF
+        local wantPart=Settings.Reach.ShowPart and workspace or nil
+        if reachPart.Parent~=wantPart then reachPart.Parent=wantPart end
+        if Settings.Reach.ShowSelectionBox then
+            outlinePart.Transparency=0.55
+            if outlinePart.Parent~=workspace then outlinePart.Parent=workspace end
+        else
+            outlinePart.Transparency=1
+            if outlinePart.Parent~=nil then outlinePart.Parent=nil end
+        end
+        if Settings.Reach.Rainbow then
+            local hue=Color3.fromHSV((tick()*0.4)%1,1,1)
+            reachPart.Color=hue outlinePart.Color=hue
+        else
+            reachPart.Color=Settings.Reach.PartColor outlinePart.Color=Settings.Reach.PartColor
+        end
+        reachOp.FilterDescendantsInstances=cBalls
+        local balls=workspace:GetPartBoundsInBox(reachCF,reachSz,reachOp)
+        for _,ball in balls do
+            for _,limb in ipairs(cachedLimbs) do
+                firetouchinterest(limb,ball,0)
+                firetouchinterest(limb,ball,1)
+            end
+        end
+    else
+        if reachPart.Parent~=nil   then reachPart.Parent=nil   end
+        if outlinePart.Parent~=nil then outlinePart.Parent=nil end
+    end
+
+    -- Freeze Ball
+    if freezeBallEnabled then
+        for _,ball in ipairs(cBalls) do
+            if ball and ball.Parent then
+                local ok,owner=pcall(function() return ball:GetNetworkOwner() end)
+                if ok and owner==lp then
+                    if not originalBallProps[ball] then
+                        originalBallProps[ball]={
+                            Anchored=ball.Anchored,CanCollide=ball.CanCollide,
+                            Velocity=ball.Velocity,
+                            AssemblyLinearVelocity=ball.AssemblyLinearVelocity,
+                            AssemblyAngularVelocity=ball.AssemblyAngularVelocity,
+                            CustomPhysicalProperties=ball.CustomPhysicalProperties,
+                        }
+                    end
+                    ball.Anchored=true ball.Velocity=Vector3.zero
+                    ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+                end
+            end
+        end
+    end
+
+    -- Magnet Ball
+    magnetAcc=magnetAcc+dt
+    if magnetBallEnabled and hrp and magnetAcc>=MAGNET_RATE then
+        magnetAcc=0
+        local ball=cBalls[1]
+        if ball and ball.Parent then
+            local ok,owner=pcall(function() return ball:GetNetworkOwner() end)
+            if ok and owner==lp then
+                local targetPos=(hrp.CFrame*CFrame.new(0,-0.5,-MAGNET_DISTANCE)).Position
+                ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+                ball.CFrame=CFrame.new(targetPos)
+            end
+        end
+    elseif not magnetBallEnabled then magnetAcc=0 end
+
+    -- Throttled
+    heartbeatAcc=heartbeatAcc+dt
+    if heartbeatAcc<HEARTBEAT_RATE then return end
+    heartbeatAcc=0
+
+    if Settings.Player.Stamina and cachedStaminaVal then cachedStaminaVal.Value=100 end
+
+    if Settings.Player.SpeedEnabled and hrp and humanoid then
+        local moveDir=humanoid.MoveDirection
+        if moveDir.Magnitude>0 then
+            local speed=Settings.Player.SpeedValue
+            if Settings.Player.SpeedMode=="CFrame" then
+                local delta=moveDir*(humanoid.WalkSpeed*speed*0.1)
+                local cur=hrp.CFrame
+                hrp.CFrame=CFrame.new(cur.X+delta.X,cur.Y,cur.Z+delta.Z)*(cur-cur.Position)
+                fireAll(1000,"partTeleport",character,hrp.CFrame)
+            else
+                pcall(sethiddenproperty,hrp,"AssemblyLinearVelocity",
+                    Vector3.new(moveDir.X*speed*10,hrp.AssemblyLinearVelocity.Y,moveDir.Z*speed*10))
+            end
+        end
+    end
+
+    if ragdollAura and hrp then
+        local myPos=hrp.Position
+        for _,plr in pairs(Players:GetPlayers()) do
+            if plr~=lp and plr.Character then
+                local otherHrp=plr.Character:FindFirstChild("HumanoidRootPart")
+                if otherHrp and (myPos-otherHrp.Position).Magnitude<=auraDistance then
+                    ragdollPlayer(plr)
+                end
+            end
+        end
+    end
+end)
+
+-- ============================================================
+-- RENDER STEPPED
+-- ============================================================
+local predAcc=0 local pred3DAcc=0
+local PRED_RATE=0.05 local PRED3D_RATE=0.04
+local gravVec=Vector3.new(0,-workspace.Gravity,0)
+local PRED_DT=0.045 local xPulse=0
+
+RunService.RenderStepped:Connect(function(dt)
+    xPulse=xPulse+dt
+
+    predAcc=predAcc+dt
+    if predAcc>=PRED_RATE then
+        predAcc=0
+        local usedCount=0 local target=cBalls[1]
+        if Settings.Ball.Predictor and target and target.Parent
+        and target.AssemblyLinearVelocity.Magnitude>8 then
+            local pos=target.Position local vel=target.AssemblyLinearVelocity
+            local steps=Settings.Ball.Steps local thick=Settings.Ball.Thickness
+            rayParams.FilterDescendantsInstances={character,target}
+            for i=1,steps do
+                local nextPos=pos+vel*PRED_DT+0.5*gravVec*PRED_DT*PRED_DT
+                local segLen=(nextPos-pos).Magnitude
+                if segLen>0 then
+                    usedCount=usedCount+1
+                    local seg=getPoolPart(usedCount)
+                    local alpha=i/steps local red=math.max(0,1-(i/3))
+                    seg.Color=Color3.new(1,1-red*0.85,1-red*0.85)
+                    seg.Transparency=alpha*0.75
+                    seg.Size=Vector3.new(thick,thick,segLen+0.08)
+                    seg.CFrame=CFrame.new(pos:Lerp(nextPos,0.5),nextPos)
+                end
+                if workspace:Raycast(pos,nextPos-pos,rayParams) then break end
+                vel=vel+gravVec*PRED_DT pos=nextPos
+            end
+        end
+        if not Settings.Ball.Predictor3D then
+            for i=usedCount+1,POOL_SIZE do
+                local p=partPool[i]
+                if p.Transparency~=1 then p.Transparency=1 p.Size=Vector3.one*0.01 end
+            end
+        end
+    end
+
+    pred3DAcc=pred3DAcc+dt
+    if pred3DAcc>=PRED3D_RATE then
+        pred3DAcc=0
+        if not Settings.Ball.Predictor3D then
+            xPart1.Transparency=1 xPart2.Transparency=1 shadowCircle.Transparency=1
+        else
+            local ball=cBalls[1]
+            if not ball or not ball.Parent then
+                xPart1.Transparency=1 xPart2.Transparency=1 shadowCircle.Transparency=1
+            else
+                local rp=RaycastParams.new()
+                rp.FilterType=Enum.RaycastFilterType.Exclude
+                rp.FilterDescendantsInstances={character,ball}
+                local STEPS=math.min(Settings.Ball.Steps,60) local SIM_DT=0.05
+                local thick=math.clamp(Settings.Ball.Thickness,0.1,1) local DRAG=0.985
+                local positions={} local pos=ball.Position local vel=ball.AssemblyLinearVelocity
+                local hitPos=nil local hitNorm=Vector3.new(0,1,0)
+                positions[1]=pos
+                for i=1,STEPS do
+                    local nextPos=pos+vel*SIM_DT+0.5*gravVec*SIM_DT*SIM_DT
+                    vel=(vel+gravVec*SIM_DT)*DRAG
+                    local result=workspace:Raycast(pos,nextPos-pos,rp)
+                    if result then
+                        hitPos=result.Position hitNorm=result.Normal
+                        positions[#positions+1]=hitPos break
+                    end
+                    positions[#positions+1]=nextPos pos=nextPos
+                    if i==STEPS then hitPos=nextPos end
+                end
+                local poolOffset=Settings.Ball.Predictor and (POOL_SIZE//2) or 0
+                local maxSegs=POOL_SIZE-poolOffset local usedSegs=0
+                for i=1,#positions-1 do
+                    local a=positions[i] local b=positions[i+1]
+                    local segLen=(b-a).Magnitude
+                    if segLen<0.01 then continue end
+                    usedSegs=usedSegs+1 if usedSegs>maxSegs then break end
+                    local seg=partPool[poolOffset+usedSegs]
+                    local alpha=(i-1)/math.max(#positions-1,1)
+                    local r=1 local g=math.clamp(1-alpha*0.9,0.1,1) local bl=math.clamp(1-alpha*2,0,1)
+                    seg.Color=Color3.new(r,g,bl)
+                    seg.Transparency=math.clamp(0.1+alpha*0.65,0.1,0.75)
+                    seg.Material=Enum.Material.Neon
+                    local t=thick*math.lerp(1,0.25,alpha)
+                    seg.Size=Vector3.new(t,t,segLen+0.05)
+                    seg.CFrame=CFrame.new(a:Lerp(b,0.5),b)
+                end
+                for i=usedSegs+1,maxSegs do
+                    local p=partPool[poolOffset+i]
+                    if p.Transparency~=1 then p.Transparency=1 p.Size=Vector3.one*0.01 end
+                end
+                if hitPos then
+                    local pulse=0.5+0.5*math.sin(xPulse*6) local xAlpha=0.15+pulse*0.25
+                    local upVec=hitNorm
+                    local rightVec=upVec:Cross(Vector3.new(0,0,1))
+                    if rightVec.Magnitude<0.01 then rightVec=upVec:Cross(Vector3.new(1,0,0)) end
+                    rightVec=rightVec.Unit
+                    local forwVec=rightVec:Cross(upVec).Unit
+                    local baseCF=CFrame.fromMatrix(hitPos+upVec*0.05,rightVec,upVec,-forwVec)
+                    xPart1.CFrame=baseCF*CFrame.Angles(0,math.rad(45),0)
+                    xPart1.Size=Vector3.new(2.2,0.07,0.2) xPart1.Color=Color3.fromRGB(255,50,50)
+                    xPart1.Transparency=xAlpha xPart1.Material=Enum.Material.Neon
+                    xPart2.CFrame=baseCF*CFrame.Angles(0,math.rad(-45),0)
+                    xPart2.Size=Vector3.new(2.2,0.07,0.2) xPart2.Color=Color3.fromRGB(255,50,50)
+                    xPart2.Transparency=xAlpha xPart2.Material=Enum.Material.Neon
+                    shadowCircle.CFrame=baseCF
+                    shadowCircle.Size=Vector3.new(0.07,2.8+pulse*0.4,2.8+pulse*0.4)
+                    shadowCircle.Color=Color3.fromRGB(255,80,80)
+                    shadowCircle.Transparency=0.4+pulse*0.4 shadowCircle.Material=Enum.Material.Neon
+                else
+                    xPart1.Transparency=1 xPart2.Transparency=1 shadowCircle.Transparency=1
+                end
+            end
+        end
+    end
+
+    pcall(function()
+        if Settings.Auto.FreeKick then
+            local cf=lp.PlayerGui:FindFirstChild("billboardUI",true).Overlay.Main.Container.Composure
+            cf.Size=UDim2.new(cf.Size.X.Scale,cf.Size.X.Offset,0.08,cf.Size.Y.Offset)
+        end
+        if Settings.Auto.Penalty then
+            local comp=workspace.game.debug:FindFirstChild(lp.Name).Overlay.Composure
+            comp.Size=Vector3.new(3.2,5.2,3.2)
+        end
+    end)
+end)
+
+-- ============================================================
+-- BACKGROUND LOOPS
+-- ============================================================
+task.spawn(function()
+    while true do
+        task.wait(4.8+math.random()*1.4)
+        if antiIdleEnabled then
+            pcall(function() VirtualUser:CaptureController() VirtualUser:ClickButton2(Vector2.new()) end)
+        end
+    end
+end)
+
+task.wait(0.5)
+StarterGui:SetCore("SendNotification",{Title="Solace Hub",Text="Loaded successfully!",Duration=4})
+
+task.spawn(function()
+    while true do
+        task.wait(0.2)
+        if not Settings.Auto.TPBallGoal then continue end
+        local ball=cBalls[1] if not ball or not hrp then continue end
+        local gf=findGoalFolder() if not gf then continue end
+        local awayGoal=gf:FindFirstChild("Away") local homeGoal=gf:FindFirstChild("Home")
+        if not awayGoal and not homeGoal then continue end
+        local awayPos=awayGoal and awayGoal:GetPivot().Position
+        local homePos=homeGoal and homeGoal:GetPivot().Position
+        local enemyGoal
+        if awayPos and homePos then
+            enemyGoal=(hrp.Position-awayPos).Magnitude>(hrp.Position-homePos).Magnitude and awayGoal or homeGoal
+        else enemyGoal=awayGoal or homeGoal end
+        ball.CFrame=CFrame.new(enemyGoal:GetPivot().Position)
+        ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if not Settings.Server.LoopBringBall then continue end
+        local ball=cBalls[1] if not ball then continue end
+        local t=Players:FindFirstChild(ExtrasPlayerDropdown.Value)
+        if not(t and t.Character) then continue end
+        local root=t.Character:FindFirstChild("HumanoidRootPart")
+        if not root then continue end
+        ball.CFrame=CFrame.new(root.Position+Vector3.new(0,2,0))
+        ball.AssemblyLinearVelocity=Vector3.zero ball.AssemblyAngularVelocity=Vector3.zero
+    end
+end)
